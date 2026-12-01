@@ -2,8 +2,8 @@ import Cocoa
 import Testing
 @testable import SnapPin
 
-/// Guards the F1 overlay contrast on white apps.
-/// Thresholds follow WCAG 2.1 non-text contrast (at least 3:1).
+/// Guards subtle F1 dimming without sacrificing selection edge visibility.
+/// The accent border, not the dim layer, meets the 3:1 non-text contrast target.
 @MainActor
 @Suite(.serialized)
 struct SelectionOverlayStyleTests {
@@ -25,8 +25,13 @@ struct SelectionOverlayStyleTests {
     private func luminance(_ c: RGB) -> CGFloat { luminance(c.r, c.g, c.b) }
 
     private func whiteImage() throws -> CGImage {
-        let provider = try #require(CGDataProvider(data: Data([255, 255, 255, 255]) as CFData))
-        return try #require(CGImage(width: 1, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 4,
+        try image(pixels: [255, 255, 255, 255])
+    }
+
+    private func image(pixels: [UInt8]) throws -> CGImage {
+        let provider = try #require(CGDataProvider(data: Data(pixels) as CFData))
+        return try #require(CGImage(width: pixels.count / 4, height: 1, bitsPerComponent: 8,
+                                    bitsPerPixel: 32, bytesPerRow: pixels.count,
                                     space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                     bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                     provider: provider, decode: nil, shouldInterpolate: false,
@@ -34,12 +39,12 @@ struct SelectionOverlayStyleTests {
     }
 
     /// An overlay view over a fully white screen, the hardest case for the selection edge.
-    private func whiteAppOverlay() throws -> OverlayView {
+    private func whiteAppOverlay(backgroundImage: CGImage? = nil) throws -> OverlayView {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.screens.first)
         return OverlayView(frame: NSRect(x: 0, y: 0, width: 960, height: 600),
                            screenshotManager: ScreenshotManager(pinManager: PinManager()),
-                           screen: screen, backgroundImage: try whiteImage())
+                           screen: screen, backgroundImage: try backgroundImage ?? whiteImage())
     }
 
     private func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws -> NSEvent {
@@ -78,11 +83,10 @@ struct SelectionOverlayStyleTests {
 
     // MARK: Style values
 
-    @Test func dimmedWhiteContrastsWithSelectedWhite() {
-        let dimmed = 1 - SelectionOverlayStyle.dimAlpha
-        #expect(contrast(luminance(1, 1, 1), luminance(dimmed, dimmed, dimmed)) >= 3.0)
-        // The dimmed area must stay readable enough to aim the selection.
-        #expect(SelectionOverlayStyle.dimAlpha <= 0.6)
+    @Test func dimLayerPreservesBackgroundDetails() {
+        // Keep a visible dim, but retain at least 75% of the background signal.
+        #expect(SelectionOverlayStyle.dimAlpha > 0)
+        #expect(SelectionOverlayStyle.dimAlpha <= 0.25)
     }
 
     @Test func borderContrastsWithWhiteAndDarkContent() throws {
@@ -106,6 +110,40 @@ struct SelectionOverlayStyleTests {
 
     // MARK: Rendered overlay
 
+    @Test func fullScreenDimmingIsSubtleWhileIdle() throws {
+        let view = try whiteAppOverlay()
+        let bitmap = try render(view)
+        let background = try pixel(bitmap, view, 100, 100)
+        #expect(isClose(background, try expectedDimmedWhite(in: bitmap), tolerance: 0.02))
+        #expect(background.r >= 0.75 && background.g >= 0.75 && background.b >= 0.75)
+    }
+
+    @Test func drawingUsesSubtleDimOutsideUnchangedSelection() throws {
+        let view = try whiteAppOverlay()
+        view.mouseDown(with: try mouse(.leftMouseDown, 250, 120))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, 700, 470))
+        let bitmap = try render(view)
+        #expect(isClose(try pixel(bitmap, view, 600, 200), RGB(r: 1, g: 1, b: 1), tolerance: 0.02))
+        #expect(isClose(try pixel(bitmap, view, 800, 200),
+                        try expectedDimmedWhite(in: bitmap), tolerance: 0.02))
+    }
+
+    @Test(arguments: [false, true])
+    func windowShadowRemainsVisibleOutsideSelection(hasSelection: Bool) throws {
+        // A faint gray shadow beside a white window must survive the dim layer.
+        let view = try whiteAppOverlay(backgroundImage: image(pixels: [255, 255, 255, 255, 230, 230, 230, 255]))
+        if hasSelection {
+            view.mouseDown(with: try mouse(.leftMouseDown, 250, 300))
+            view.mouseUp(with: try mouse(.leftMouseUp, 700, 470))
+        }
+        let bitmap = try render(view)
+        let window = try pixel(bitmap, view, 100, 200)
+        let shadow = try pixel(bitmap, view, 800, 200)
+        #expect(window.r - shadow.r >= 0.06)
+        #expect(window.g - shadow.g >= 0.06)
+        #expect(window.b - shadow.b >= 0.06)
+    }
+
     @Test func selectionEdgeIsVisibleOnWhiteApp() throws {
         let view = try whiteAppOverlay()
         view.mouseDown(with: try mouse(.leftMouseDown, 250, 120))
@@ -118,7 +156,7 @@ struct SelectionOverlayStyleTests {
         let outside = try pixel(bitmap, view, 706, 200)
         #expect(isClose(inside, RGB(r: 1, g: 1, b: 1), tolerance: 0.02))
         #expect(isClose(outside, try expectedDimmedWhite(in: bitmap), tolerance: 0.02))
-        #expect(contrast(luminance(inside), luminance(outside)) >= 3.0)
+        #expect(outside.r >= 0.75 && outside.g >= 0.75 && outside.b >= 0.75)
 
         // The accent border is drawn just outside every edge of the selection.
         let c = try #require(SelectionOverlayStyle.borderColor.usingColorSpace(.sRGB))
@@ -129,16 +167,20 @@ struct SelectionOverlayStyleTests {
         }
     }
 
-    @Test func crosshairIsVisibleOnWhiteApp() throws {
-        let view = try whiteAppOverlay()
+    @Test(arguments: [UInt8(255), UInt8(0)])
+    func crosshairIsVisibleOnWhiteAndDarkApps(background: UInt8) throws {
+        let view = try whiteAppOverlay(backgroundImage: image(pixels: [background, background, background, 255]))
         // A half-point position puts the 1 pt line exactly on one pixel row.
         view.mouseMoved(with: try mouse(.mouseMoved, 420.5, 330.5))
         let bitmap = try render(view)
 
         let dimmed = luminance(try pixel(bitmap, view, 100, 100))
         let row = try stride(from: 0.5, to: 300.0, by: 1.0).map { luminance(try pixel(bitmap, view, $0, 330.75)) }
-        // Dark dashes must stand out from the dimmed white area, and so must light dashes.
-        #expect(contrast(try #require(row.min()), dimmed) >= 2.0)
-        #expect(contrast(try #require(row.max()), dimmed) >= 2.0)
+        // Dark dashes locate the crosshair on light apps; light dashes do so on dark apps.
+        if background == 255 {
+            #expect(contrast(try #require(row.min()), dimmed) >= 2.0)
+        } else {
+            #expect(contrast(try #require(row.max()), dimmed) >= 2.0)
+        }
     }
 }

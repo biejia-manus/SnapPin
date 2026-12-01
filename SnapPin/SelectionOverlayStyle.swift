@@ -3,15 +3,15 @@ import Cocoa
 /// Visual style of the F1 selection overlay.
 ///
 /// The values keep the selection edge visible on both white and dark apps.
-/// Contrast targets follow WCAG 2.1 non-text contrast (at least 3:1).
+/// The accent border provides contrast; the dim layer preserves window details.
 enum SelectionOverlayStyle {
 
     // MARK: Dim layer
 
     /// Black dim over the area outside the selection.
-    /// 0.5 turns pure white into about #808080: about 3.9:1 against selected white.
-    /// The old value 0.3 gave about 2.1:1, so white apps looked almost undimmed.
-    static let dimAlpha: CGFloat = 0.5
+    /// Keep 80% of the background signal so window shadows and edges remain visible.
+    /// The accent border, rather than heavy dimming, identifies the selection.
+    static let dimAlpha: CGFloat = 0.2
     static let dimColor = NSColor.black.withAlphaComponent(dimAlpha)
 
     // MARK: Selection border
