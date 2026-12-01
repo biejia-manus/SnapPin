@@ -4,6 +4,14 @@ All notable changes to SnapPin are documented in this file.
 
 ---
 
+## [v1.3.2] — 2026-12-01
+
+### Changed
+- **Lighter screenshot selection overlay**: Reduce the F1 black dim layer from 50% to 20%, both before drawing a selection and outside the selected area. Window shadows and application edges remain easier to see. The blue selection border, resize handles, and alternating dark/light crosshair remain unchanged.
+- **Regression tests**: Cover subtle dimming before and during selection, preservation of faint window shadows, and crosshair visibility on white and dark backgrounds. Captured pixels remain unchanged.
+
+---
+
 ## [v1.3.1] — 2026-10-30
 
 ### Changed
