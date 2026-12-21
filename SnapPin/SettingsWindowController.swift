@@ -92,6 +92,7 @@ class SettingsWindowController: NSObject {
     // Permission status indicators
     private var screenRecordingStatus: NSTextField?
     private var accessibilityStatus: NSTextField?
+    private var saveFolderPathField: NSTextField?
 
     // Timer for polling permission status
     private var permissionTimer: Timer?
@@ -115,13 +116,14 @@ class SettingsWindowController: NSObject {
         if let w = window, w.isVisible {
             w.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            refreshSaveFolderDisplay()
             refreshPermissionStatus()
             startPermissionPolling()
             return
         }
         
         let w: CGFloat = 480
-        let h: CGFloat = 460
+        let h: CGFloat = 520
         
         let screenFrame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let rect = NSRect(x: (screenFrame.width - w) / 2, y: (screenFrame.height - h) / 2, width: w, height: h)
@@ -136,29 +138,29 @@ class SettingsWindowController: NSObject {
         let cv = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         cv.wantsLayer = true
         
-        var y = h - 50
+        var y = h - 46
         
         // Title
         let title = makeLabel("SnapPin", font: .systemFont(ofSize: 26, weight: .bold), frame: NSRect(x: 0, y: y, width: w, height: 32))
         title.alignment = .center
         cv.addSubview(title)
-        y -= 24
+        y -= 22
         
         let subtitle = makeLabel("Screenshot · Pin · Record · OCR for macOS", font: .systemFont(ofSize: 13), frame: NSRect(x: 0, y: y, width: w, height: 18))
         subtitle.alignment = .center
         subtitle.textColor = .secondaryLabelColor
         cv.addSubview(subtitle)
-        y -= 24
+        y -= 18
         
         // === Hotkeys Section ===
         let sep1 = NSBox(frame: NSRect(x: 30, y: y, width: w - 60, height: 1))
         sep1.boxType = .separator
         cv.addSubview(sep1)
-        y -= 28
+        y -= 24
         
         let hkTitle = makeLabel("Hotkeys", font: .systemFont(ofSize: 15, weight: .semibold), frame: NSRect(x: 30, y: y, width: w - 60, height: 20))
         cv.addSubview(hkTitle)
-        y -= 32
+        y -= 30
         
         // Screenshot hotkey row (F1)
         let ssLabel = makeLabel("Screenshot:", font: .systemFont(ofSize: 13), frame: NSRect(x: 40, y: y + 2, width: 100, height: 24))
@@ -182,7 +184,7 @@ class SettingsWindowController: NSObject {
         ssReset.target = self
         ssReset.action = #selector(resetScreenshotHotkey)
         cv.addSubview(ssReset)
-        y -= 32
+        y -= 30
 
         // Record hotkey row (F2)
         let recLabel = makeLabel("Record:", font: .systemFont(ofSize: 13), frame: NSRect(x: 40, y: y + 2, width: 100, height: 24))
@@ -206,7 +208,7 @@ class SettingsWindowController: NSObject {
         recReset.target = self
         recReset.action = #selector(resetRecordHotkey)
         cv.addSubview(recReset)
-        y -= 32
+        y -= 30
 
         // OCR hotkey row (F3)
         let ocrLabel = makeLabel("OCR:", font: .systemFont(ofSize: 13), frame: NSRect(x: 40, y: y + 2, width: 100, height: 24))
@@ -230,22 +232,75 @@ class SettingsWindowController: NSObject {
         ocrReset.target = self
         ocrReset.action = #selector(resetOCRHotkey)
         cv.addSubview(ocrReset)
-        y -= 20
+        y -= 32
 
-        let hkHint = makeLabel("F1: Screenshot → F1 Pin  |  F2 Record  |  F3 OCR  |  ⌘C Copy  |  Esc Cancel", font: .systemFont(ofSize: 11), frame: NSRect(x: 40, y: y, width: w - 80, height: 14))
+        let hkHint = makeLabel(
+            "F1: Screenshot → F1 again: Open Folder (idle) / Pin (selected)\nF2: Record  |  F3: OCR  |  ⌘C: Copy  |  Esc: Cancel",
+            font: .systemFont(ofSize: 11),
+            frame: NSRect(x: 40, y: y, width: w - 80, height: 28)
+        )
+        hkHint.maximumNumberOfLines = 2
         hkHint.textColor = .tertiaryLabelColor
         cv.addSubview(hkHint)
-        y -= 32
+        y -= 14
+
+        // === Save Folder Section ===
+        let sepSave = NSBox(frame: NSRect(x: 30, y: y, width: w - 60, height: 1))
+        sepSave.boxType = .separator
+        cv.addSubview(sepSave)
+        y -= 24
+
+        let saveTitle = makeLabel("Save Folder", font: .systemFont(ofSize: 15, weight: .semibold), frame: NSRect(x: 30, y: y, width: w - 60, height: 20))
+        cv.addSubview(saveTitle)
+        y -= 30
+
+        let saveLabel = makeLabel("Location:", font: .systemFont(ofSize: 13), frame: NSRect(x: 40, y: y + 2, width: 68, height: 24))
+        cv.addSubview(saveLabel)
+
+        let pathField = NSTextField(frame: NSRect(x: 112, y: y + 1, width: 178, height: 24))
+        pathField.font = .systemFont(ofSize: 12)
+        pathField.isBezeled = true
+        pathField.bezelStyle = .roundedBezel
+        pathField.isEditable = false
+        pathField.isSelectable = true
+        pathField.lineBreakMode = .byTruncatingMiddle
+        cv.addSubview(pathField)
+        saveFolderPathField = pathField
+        refreshSaveFolderDisplay()
+
+        let chooseBtn = NSButton(frame: NSRect(x: 296, y: y, width: 76, height: 26))
+        chooseBtn.title = "Choose..."
+        chooseBtn.bezelStyle = .rounded
+        chooseBtn.controlSize = .small
+        chooseBtn.font = .systemFont(ofSize: 11)
+        chooseBtn.target = self
+        chooseBtn.action = #selector(chooseSaveFolder)
+        cv.addSubview(chooseBtn)
+
+        let resetFolderBtn = NSButton(frame: NSRect(x: 376, y: y, width: 64, height: 26))
+        resetFolderBtn.title = "Reset"
+        resetFolderBtn.bezelStyle = .rounded
+        resetFolderBtn.controlSize = .small
+        resetFolderBtn.font = .systemFont(ofSize: 11)
+        resetFolderBtn.target = self
+        resetFolderBtn.action = #selector(resetSaveFolder)
+        cv.addSubview(resetFolderBtn)
+        y -= 20
+
+        let saveHint = makeLabel("Used when saving screenshots, recordings, and pins. F1 → F1 opens it.", font: .systemFont(ofSize: 11), frame: NSRect(x: 40, y: y, width: w - 80, height: 14))
+        saveHint.textColor = .tertiaryLabelColor
+        cv.addSubview(saveHint)
+        y -= 16
 
         // === Permissions Section ===
         let sep2 = NSBox(frame: NSRect(x: 30, y: y, width: w - 60, height: 1))
         sep2.boxType = .separator
         cv.addSubview(sep2)
-        y -= 28
+        y -= 24
         
         let permTitle = makeLabel("Permissions", font: .systemFont(ofSize: 15, weight: .semibold), frame: NSRect(x: 30, y: y, width: w - 60, height: 20))
         cv.addSubview(permTitle)
-        y -= 34
+        y -= 30
         
         // Screen Recording permission row
         let srIcon = NSImageView(frame: NSRect(x: 40, y: y, width: 20, height: 20))
@@ -271,7 +326,7 @@ class SettingsWindowController: NSObject {
         srBtn.target = self
         srBtn.action = #selector(requestScreenRecording)
         cv.addSubview(srBtn)
-        y -= 32
+        y -= 30
         
         // Accessibility permission row
         let accIcon = NSImageView(frame: NSRect(x: 40, y: y, width: 20, height: 20))
@@ -297,15 +352,16 @@ class SettingsWindowController: NSObject {
         accBtn.target = self
         accBtn.action = #selector(requestAccessibility)
         cv.addSubview(accBtn)
-        y -= 20
+        y -= 22
         
         let permHint = makeLabel("Click \"Request\" to trigger the system permission dialog.", font: .systemFont(ofSize: 11), frame: NSRect(x: 40, y: y, width: w - 80, height: 14))
         permHint.textColor = .tertiaryLabelColor
         cv.addSubview(permHint)
         
         // Version label
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4.0"
         let verLabel = makeLabel(
-            "v1.0.0",
+            "v\(appVersion)",
             font: .systemFont(ofSize: 10),
             frame: NSRect(x: 30, y: 16, width: 60, height: 14)
         )
@@ -608,7 +664,41 @@ class SettingsWindowController: NSObject {
     }
     
     // MARK: - UI Helpers
-    
+    // MARK: - Save Folder
+
+    private func refreshSaveFolderDisplay() {
+        let url = SaveFolder.resolvedURL()
+        saveFolderPathField?.stringValue = SaveFolder.displayPath(for: url)
+        saveFolderPathField?.toolTip = url.path
+    }
+
+    @objc private func chooseSaveFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Save Folder"
+        panel.message = "Select the default folder for saved screenshots, recordings, and pins."
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = SaveFolder.resolvedURL()
+
+        if let window = window {
+            panel.beginSheetModal(for: window) { [weak self] response in
+                guard response == .OK, let url = panel.url else { return }
+                SaveFolder.setURL(url)
+                self?.refreshSaveFolderDisplay()
+            }
+        } else if panel.runModal() == .OK, let url = panel.url {
+            SaveFolder.setURL(url)
+            refreshSaveFolderDisplay()
+        }
+    }
+
+    @objc private func resetSaveFolder() {
+        SaveFolder.setURL(nil)
+        refreshSaveFolderDisplay()
+    }
+
     private func makeLabel(_ text: String, font: NSFont, frame: NSRect) -> NSTextField {
         let l = NSTextField(frame: frame)
         l.stringValue = text

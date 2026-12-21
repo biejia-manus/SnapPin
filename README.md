@@ -6,7 +6,7 @@ A lightweight screenshot and pin tool for macOS, inspired by Snipaste.
 
 ## Features
 
-- **F1** — Take a screenshot (freeze screen, drag to select area); press F1 again to pin the selection
+- **F1** — Take a screenshot (freeze screen, drag to select area); press F1 again before selecting to open the save folder in Finder, or after selecting to pin the selection
 - **F2** — After selecting a region with F1, start recording; press F2 again to stop and save
 - **F3** — Extract text from the selected screenshot (OCR)
 - **Cmd+C / Enter** — Copy screenshot to clipboard and close (after selection)
@@ -46,6 +46,7 @@ Colors are read from the original frozen screenshot, not from the dimming overla
 
 ### Settings
 - Customizable hotkeys for screenshot, record, and OCR actions
+- Configurable save folder (default: Desktop), also reachable from the menu bar via **Open Save Folder (F1 → F1)**
 - Permission status check and quick access to System Settings
 - Accessible from the menu bar icon
 

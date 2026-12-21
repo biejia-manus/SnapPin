@@ -305,6 +305,7 @@ class RecordingManager: NSObject {
 
     private func saveAs(_ format: RecordingFormat) {
         let panel = NSSavePanel()
+        panel.directoryURL = SaveFolder.resolvedURL()
         let timestamp = Int(Date().timeIntervalSince1970)
         switch format {
         case .mp4:

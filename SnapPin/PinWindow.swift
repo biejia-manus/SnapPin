@@ -204,7 +204,8 @@ class PinView: NSView {
     override func rightMouseDown(with event: NSEvent) {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Copy to Clipboard", action: #selector(doCopy), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Save to Desktop", action: #selector(doSave), keyEquivalent: ""))
+        let folderName = SaveFolder.displayName(for: SaveFolder.resolvedURL())
+        menu.addItem(NSMenuItem(title: "Save to \(folderName)", action: #selector(doSave), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Extract Text (OCR)", action: #selector(doOCR), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
@@ -229,10 +230,10 @@ class PinView: NSView {
     }
     
     @objc func doSave() {
-        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!
+        let folder = SaveFolder.resolvedURL()
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        let url = desktop.appendingPathComponent("SnapPin_\(fmt.string(from: Date())).png")
+        let url = folder.appendingPathComponent("SnapPin_\(fmt.string(from: Date())).png")
         if let tiff = image.tiffRepresentation,
            let rep = NSBitmapImageRep(data: tiff),
            let png = rep.representation(using: .png, properties: [:]) {

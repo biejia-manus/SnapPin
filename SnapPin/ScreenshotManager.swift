@@ -16,6 +16,7 @@ class ScreenshotManager {
         }
     }
     private var screenImages: [UInt32: CGImage] = [:]
+    private var captureGeneration: UInt64 = 0
     private(set) var isRecordingMode = false
     private(set) var isOCRMode = false
     private weak var colorPickerOwner: OverlayView?
@@ -32,7 +33,11 @@ class ScreenshotManager {
     var hasActiveSelection: Bool {
         return isCapturing && overlayWindows.contains(where: { ($0.contentView as? OverlayView)?.hasSelection == true })
     }
-    
+
+    var isDrawingSelection: Bool {
+        return isCapturing && overlayWindows.contains(where: { ($0.contentView as? OverlayView)?.isDrawingSelection == true })
+    }
+
     var isInTextEditingMode: Bool {
         return isCapturing && overlayWindows.contains(where: { ($0.contentView as? OverlayView)?.isInTextEditingMode == true })
     }
@@ -117,6 +122,8 @@ class ScreenshotManager {
     func startCapture() {
         guard !isCapturing else { return }
         isCapturing = true
+        captureGeneration &+= 1
+        let generation = captureGeneration
         isRecordingMode = false
         isOCRMode = false
         closeOverlays()
@@ -126,6 +133,7 @@ class ScreenshotManager {
             guard let self = self else { return }
             
             DispatchQueue.main.async {
+                guard self.isCapturing, self.captureGeneration == generation else { return }
                 NSApp.activate(ignoringOtherApps: true)
                 
                 var firstOverlay: OverlayWindow?
@@ -290,6 +298,7 @@ class ScreenshotManager {
         case .save:
             let savePanel = NSSavePanel()
             savePanel.allowedContentTypes = [.png]
+            savePanel.directoryURL = SaveFolder.resolvedURL()
             savePanel.nameFieldStringValue = "SnapPin_\(Int(Date().timeIntervalSince1970)).png"
             savePanel.canCreateDirectories = true
             if savePanel.runModal() == .OK, let url = savePanel.url {
@@ -495,6 +504,7 @@ class ScreenshotManager {
     }
     
     func cancelCapture() {
+        captureGeneration &+= 1
         closeOverlays()
         isCapturing = false
     }
@@ -508,5 +518,6 @@ class ScreenshotManager {
             w.close()
         }
         screenImages.removeAll()
+        NSCursor.arrow.set()
     }
 }

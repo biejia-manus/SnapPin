@@ -122,6 +122,7 @@ class OverlayView: NSView, NSTextInputClient {
         return mode == .editing || mode == .moving || mode == .resizing
             || mode == .annotating || mode == .textEditing
     }
+    var isDrawingSelection: Bool { return mode == .drawing }
     var isInTextEditingMode: Bool { return mode == .textEditing }
     private var selectionRect: NSRect = .zero
     

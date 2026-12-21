@@ -4,6 +4,15 @@ All notable changes to SnapPin are documented in this file.
 
 ---
 
+## [v1.4.0] — 2026-12-21
+
+### Added
+- **Configurable Save Folder & Tray shortcut**: Added a **Save Folder** setting (default: `~/Desktop`) used by screenshot save dialogs, recording save dialogs, and pinned image quick-saves, plus an **Open Save Folder (F1 → F1)** menu bar item to open it directly in Finder.
+- **F1 → F1 Finder shortcut**: Pressing F1 a second time while in F1 screenshot mode (before dragging a selection) exits capture mode and opens the configured save folder in Finder.
+- **Regression tests**: 9 new tests cover save folder persistence, missing/invalid path fallback, `~` path expansion, path/name formatting, and F1 hotkey state routing. The suite now has 47 tests.
+
+---
+
 ## [v1.3.2] — 2026-12-01
 
 ### Changed

@@ -2,12 +2,13 @@ import Cocoa
 import Carbon
 import HotKey
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     
     var statusItem: NSStatusItem!
     var screenshotManager: ScreenshotManager!
     var pinManager: PinManager!
     var settingsController: SettingsWindowController!
+    private var openSaveFolderItem: NSMenuItem?
     
     // HotKey library instances (Carbon RegisterEventHotKey under the hood)
     // F1, F2, F3 are all handled here; their behaviour depends on capture state.
@@ -110,10 +111,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         
         let menu = NSMenu()
+        menu.delegate = self
 
         // ── Capture ──────────────────────────────────────────────────────────
         let ssItem = NSMenuItem(title: "Take Screenshot  (F1)", action: #selector(takeScreenshot), keyEquivalent: "")
-        ssItem.toolTip = "F1 — Start screenshot. After drawing a selection:\n  F1 again → Pin\n  F2 → Record screen\n  F3 → Extract text (OCR)\n  Esc → Cancel"
+        ssItem.toolTip = "F1 — Start screenshot.\n  F1 again (before selecting) → Open Save Folder in Finder\n  After drawing a selection:\n  F1 again → Pin\n  F2 → Record screen\n  F3 → Extract text (OCR)\n  Esc → Cancel"
         menu.addItem(ssItem)
 
         menu.addItem(NSMenuItem.separator())
@@ -132,6 +134,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // ── Pins ─────────────────────────────────────────────────────────────
         menu.addItem(NSMenuItem(title: "Close All Pins", action: #selector(closeAllPins), keyEquivalent: ""))
 
+        let folderItem = NSMenuItem(title: "Open Save Folder  (F1 → F1)", action: #selector(openSaveFolder), keyEquivalent: "")
+        folderItem.target = self
+        menu.addItem(folderItem)
+        openSaveFolderItem = folderItem
+        updateOpenSaveFolderMenuItem()
+
         menu.addItem(NSMenuItem.separator())
 
         // ── App ──────────────────────────────────────────────────────────────
@@ -139,6 +147,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "Quit SnapPin", action: #selector(quitApp), keyEquivalent: "q"))
         
         statusItem.menu = menu
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        updateOpenSaveFolderMenuItem()
+    }
+
+    private func updateOpenSaveFolderMenuItem() {
+        let displayPath = SaveFolder.displayPath(for: SaveFolder.resolvedURL())
+        openSaveFolderItem?.toolTip = "Open \(displayPath) in Finder. Change the save folder in Settings."
     }
     
     // MARK: - Global Hotkeys
@@ -149,19 +166,33 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         recordHotKey = nil
         ocrHotKey = nil
 
-        // ── F1: Screenshot / Pin ──────────────────────────────────────────────
-        // • No active selection → start screenshot
+        // ── F1: Screenshot / Open Save Folder / Pin ───────────────────────────
+        // • No active capture → start screenshot
+        // • Capturing with no selection (idle) → cancel capture and open save folder in Finder
         // • Active selection (not text editing) → Pin
         let ssConfig = SettingsWindowController.screenshotHotkey()
         screenshotHotKey = HotKey(key: ssConfig.key, modifiers: ssConfig.modifiers)
         screenshotHotKey?.keyDownHandler = { [weak self] in
             guard let self = self else { return }
-            if self.screenshotManager.hasActiveSelection && !self.screenshotManager.isInTextEditingMode {
-                print("[SnapPin] F1 — Pin action")
-                self.screenshotManager.handleF3()
-            } else if !self.screenshotManager.hasActiveSelection {
+            let action = ScreenshotHotkeyAction.resolve(
+                isCapturing: self.screenshotManager.isCapturing,
+                hasActiveSelection: self.screenshotManager.hasActiveSelection,
+                isDrawingSelection: self.screenshotManager.isDrawingSelection,
+                isInTextEditingMode: self.screenshotManager.isInTextEditingMode
+            )
+            switch action {
+            case .startCapture:
                 print("[SnapPin] F1 — Start screenshot")
                 self.takeScreenshot()
+            case .pinSelection:
+                print("[SnapPin] F1 — Pin action")
+                self.screenshotManager.handleF3()
+            case .openSaveFolder:
+                print("[SnapPin] F1 — Open save folder in Finder")
+                self.screenshotManager.cancelCapture()
+                self.openSaveFolder()
+            case .ignore:
+                break
             }
         }
 
@@ -289,6 +320,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     @objc func closeAllPins() {
         pinManager.closeAllPins()
+    }
+
+    @objc func openSaveFolder() {
+        SaveFolder.openInFinder()
     }
     
     @objc func showSettings() {
